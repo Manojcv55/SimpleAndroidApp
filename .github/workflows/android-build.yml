@@ -99,4 +99,5 @@ jobs:
 
           while [ $ATTEMPT -lt$MAX_ATTEMPTS ]; do
             ATTEMPT=$((ATTEMPT + 1))
-            STATUS_RESPONSE=$(curl -
+            STATUS_RESPONSE=$(curl -s -u "${{ secrets.BROWSERSTACK_USERNAME }}:${{ secrets.BROWSERSTACK_ACCESS_KEY }}" \
+              "
