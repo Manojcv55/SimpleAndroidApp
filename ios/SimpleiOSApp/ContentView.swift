@@ -15,15 +15,23 @@ struct ContentView: View {
                 .textFieldStyle(RoundedBorderTextFieldStyle())
                 .padding(.horizontal, 32)
 
-            Button("Greet Me") {
-                let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-                if trimmed.isEmpty {
-                    greetingText = "Please enter a name!"
-                } else {
-                    greetingText = "Welcome, \(trimmed)!"
+            HStack(spacing: 16) {
+                Button("Greet Me") {
+                    let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if trimmed.isEmpty {
+                        greetingText = "Please enter a name!"
+                    } else {
+                        greetingText = "Welcome, \(trimmed)!"
+                    }
                 }
+                .buttonStyle(.borderedProminent)
+
+                Button("Reset") {
+                    name = ""
+                    greetingText = "Hello from GitHub Actions CI!"
+                }
+                .buttonStyle(.bordered)
             }
-            .buttonStyle(.borderedProminent)
         }
         .padding()
     }

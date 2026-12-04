@@ -22,10 +22,23 @@
         android:hint="Enter your name"
         android:inputType="textPersonName" />
 
-    <Button
-        android:id="@+id/greetButton"
+    <LinearLayout
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:text="Greet Me" />
+        android:orientation="horizontal">
+
+        <Button
+            android:id="@+id/greetButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="12dp"
+            android:text="Greet Me" />
+
+        <Button
+            android:id="@+id/resetButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Reset" />
+    </LinearLayout>
 
 </LinearLayout>

@@ -15,6 +15,7 @@ public class MainActivity extends AppCompatActivity {
         TextView helloText = findViewById(R.id.helloText);
         EditText nameInput = findViewById(R.id.nameInput);
         Button greetButton = findViewById(R.id.greetButton);
+        Button resetButton = findViewById(R.id.resetButton);
 
         greetButton.setOnClickListener(v -> {
             String name = nameInput.getText().toString().trim();
@@ -23,6 +24,11 @@ public class MainActivity extends AppCompatActivity {
             } else {
                 helloText.setText("Welcome, " + name + "!");
             }
+        });
+
+        resetButton.setOnClickListener(v -> {
+            nameInput.setText("");
+            helloText.setText("Hello from GitHub Actions CI!");
         });
     }
 }
