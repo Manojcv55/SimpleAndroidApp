@@ -1,0 +1,4 @@
+appId: com.example.simpleapp
+---
+- launchApp
+- assertVisible: "Hello from GitHub Actions CI!"
