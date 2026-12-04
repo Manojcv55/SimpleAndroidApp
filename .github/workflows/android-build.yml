@@ -1,6 +1,5 @@
-name: Build Android APK
+name: Build Android APK & Run BrowserStack Maestro Tests
 
-# Trigger automatically whenever code is pushed to any branch
 on:
   push:
     branches:
@@ -10,34 +9,120 @@ on:
       - main
 
 jobs:
-  build:
+  build-and-test:
     runs-on: ubuntu-latest
 
     steps:
-      # Step 1: Download your code into the GitHub runner
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      # Step 2: Install Java 17
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
           java-version: '17'
           distribution: 'temurin'
 
-      # Step 3: Install Gradle 8.7 & enable build caching
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
 
-      # Step 4: Compile the Android app into a Debug APK
       - name: Build Debug APK
         run: gradle assembleDebug
 
-      # Step 5: Save the built APK so you can download it
-      - name: Upload APK
+      - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: simple-android-app-debug
           path: app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Upload APK to BrowserStack
+        id: upload_app
+        run: |
+          RESPONSE=$(curl -s -u "${{ secrets.BROWSERSTACK_USERNAME }}:${{ secrets.BROWSERSTACK_ACCESS_KEY }}" \
+            -X POST "https://api-cloud.browserstack.com/app-automate/maestro/v2/app" \
+            -F "file=@app/build/outputs/apk/debug/app-debug.apk")
+          echo "Upload App Response: $RESPONSE"
+          APP_URL=$(echo "$RESPONSE" | jq -r '.app_url')
+          if [ "$APP_URL" == "null" ] || [ -z "$APP_URL" ]; then
+            echo "❌ Upload failed. Check BROWSERSTACK_USERNAME and BROWSERSTACK_ACCESS_KEY secrets."
+            exit 1
+          fi
+          echo "app_url=$APP_URL" >> $GITHUB_OUTPUT
+
+      - name: Zip and Upload Maestro Tests
+        id: upload_tests
+        run: |
+          if [ ! -d ".maestro" ]; then
+            echo "❌ Missing .maestro folder in repository root!"
+            exit 1
+          fi
+          zip -r maestro-tests.zip .maestro
+          RESPONSE=$(curl -s -u "${{ secrets.BROWSERSTACK_USERNAME }}:${{ secrets.BROWSERSTACK_ACCESS_KEY }}" \
+            -X POST "https://api-cloud.browserstack.com/app-automate/maestro/v2/test-suite" \
+            -F "file=@maestro-tests.zip")
+          echo "Upload Test Suite Response: $RESPONSE"
+          TEST_SUITE_URL=$(echo "$RESPONSE" | jq -r '.test_suite_url')
+          if [ "$TEST_SUITE_URL" == "null" ] || [ -z "$TEST_SUITE_URL" ]; then
+            echo "❌ Test suite upload failed."
+            exit 1
+          fi
+          echo "test_suite_url=$TEST_SUITE_URL" >> $GITHUB_OUTPUT
+
+      - name: Trigger Maestro Build on BrowserStack
+        id: trigger_build
+        run: |
+          BUILD_RESPONSE=$(curl -s -u "${{ secrets.BROWSERSTACK_USERNAME }}:${{ secrets.BROWSERSTACK_ACCESS_KEY }}" \
+            -X POST "https://api-cloud.browserstack.com/app-automate/maestro/v2/android/build" \
+            -H "Content-Type: application/json" \
+            -d '{
+              "app": "${{ steps.upload_app.outputs.app_url }}",
+              "testSuite": "${{ steps.upload_tests.outputs.test_suite_url }}",
+              "devices": ["Google Pixel 8-14.0"],
+              "project": "SimpleAndroidApp",
+              "buildTag": "GitHub-CI-${{ github.run_number }}",
+              "deviceLogs": true
+            }')
+          echo "Build Trigger Response: $BUILD_RESPONSE"
+          BUILD_ID=$(echo "$BUILD_RESPONSE" | jq -r '.build_id')
+          if [ "$BUILD_ID" == "null" ] || [ -z "$BUILD_ID" ]; then
+            echo "❌ Failed to trigger build. See Build Trigger Response above."
+            exit 1
+          fi
+          echo "build_id=$BUILD_ID" >> $GITHUB_OUTPUT
+
+      - name: Wait for Maestro Test Results
+        run: |
+          BUILD_ID="${{ steps.trigger_build.outputs.build_id }}"
+          MAX_ATTEMPTS=40
+          ATTEMPT=0
+
+          while [ $ATTEMPT -lt $MAX_ATTEMPTS ]; do
+            ATTEMPT=$((ATTEMPT + 1))
+            STATUS_RESPONSE=$(curl -s -u "${{ secrets.BROWSERSTACK_USERNAME }}:${{ secrets.BROWSERSTACK_ACCESS_KEY }}" \
+              "https://api-cloud.browserstack.com/app-automate/maestro/v2/builds/$BUILD_ID")
+
+            STATUS=$(echo "$STATUS_RESPONSE" | jq -r '.status')
+            echo "Attempt $ATTEMPT/$MAX_ATTEMPTS - Build Status: $STATUS"
+
+            if [ "$STATUS" == "done" ]; then
+              echo "Full Result: $STATUS_RESPONSE"
+              FAILED_COUNT=$(echo "$STATUS_RESPONSE" | jq -r '[.devices[].sessions[].status | select(. != "passed")] | length')
+              if [ "$FAILED_COUNT" -gt 0 ]; then
+                echo "❌ Maestro tests failed on $FAILED_COUNT session(s)!"
+                exit 1
+              else
+                echo "✅ All Maestro tests passed on BrowserStack!"
+                exit 0
+              fi
+            elif [ "$STATUS" == "failed" ] || [ "$STATUS" == "error" ] || [ "$STATUS" == "timeout" ]; then
+              echo "❌ BrowserStack build ended with status: $STATUS"
+              echo "$STATUS_RESPONSE"
+              exit 1
+            fi
+
+            sleep 15
+          done
+
+          echo "⏱️ Timed out waiting for BrowserStack build to complete."
+          exit 1
