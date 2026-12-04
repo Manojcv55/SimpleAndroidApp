@@ -72,16 +72,17 @@ jobs:
             STATUS_RESPONSE=$(curl -s -u "${{ secrets.BROWSERSTACK_USERNAME }}:${{ secrets.BROWSERSTACK_ACCESS_KEY }}" "https://api-cloud.browserstack.com/app-automate/maestro/v2/builds/$BUILD_ID")
             STATUS=$(echo "$STATUS_RESPONSE" | jq -r ".status")
             echo "Attempt $i/40 - Build Status: $STATUS"
-            if [ "$STATUS" = "done" ]; then
-              echo "Full Result: $STATUS_RESPONSE"
-              FAILED=$(echo "$STATUS_RESPONSE" | jq -r '[.devices[].sessions[].status | select(. != "passed")] | length')
-              test "$FAILED" = "0"
+            if [ "$STATUS" = "passed" ]; then
+              echo "✅ All Maestro tests passed on BrowserStack!"
+              echo "$STATUS_RESPONSE"
               exit 0
             fi
             if [ "$STATUS" = "failed" ] || [ "$STATUS" = "error" ] || [ "$STATUS" = "timeout" ]; then
+              echo "❌ Maestro tests failed with status: $STATUS"
               echo "$STATUS_RESPONSE"
               exit 1
             fi
             sleep 15
           done
+          echo "⏱️ Timed out waiting for BrowserStack build."
           exit 1
