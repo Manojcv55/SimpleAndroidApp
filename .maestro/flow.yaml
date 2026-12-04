@@ -2,3 +2,7 @@ appId: com.example.simpleapp
 ---
 - launchApp
 - assertVisible: "Hello from GitHub Actions CI!"
+- tapOn: "Enter your name"
+- inputText: "Manoj"
+- tapOn: "Greet Me"
+- assertVisible: "Welcome, Manoj!"
